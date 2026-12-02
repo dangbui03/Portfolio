@@ -5,10 +5,11 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
+  Crosshair,
   Laptop,
+  Lock,
   Moon,
   Palette,
-  Power,
   RotateCw,
   Sun,
   Terminal,
@@ -58,6 +59,8 @@ export default function LaptopHero({
 
   // Lid starts closed on initial page load
   const [isLidOpen, setIsLidOpen] = useState(false);
+  const [isCameraLocked, setIsCameraLocked] = useState(false);
+  const [lidDragAngle, setLidDragAngle] = useState<number | null>(null);
   const [isScreenOn, setIsScreenOn] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -66,8 +69,15 @@ export default function LaptopHero({
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstDialogLinkRef = useRef<HTMLAnchorElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startProgress: number;
+    engaged: boolean;
+  } | null>(null);
 
-  const handleToggleLid = () => {
+  const handleToggleLid = useCallback(() => {
+    setLidDragAngle(null);
     setIsLidOpen((prev) => {
       const next = !prev;
       if (!next) {
@@ -76,9 +86,9 @@ export default function LaptopHero({
       }
       return next;
     });
-  };
+  }, []);
 
-  const handleTogglePower = () => {
+  const handleTogglePower = useCallback(() => {
     if (!isLidOpen) return;
     setIsScreenOn((prev) => {
       const next = !prev;
@@ -87,7 +97,7 @@ export default function LaptopHero({
       }
       return next;
     });
-  };
+  }, [isLidOpen]);
 
   const handleWallpaperClick = useCallback(() => {
     if (!isLidOpen || !isScreenOn) return;
@@ -106,6 +116,97 @@ export default function LaptopHero({
     setIsCustomizerOpen(false);
     onNavigate(route);
   };
+
+  // Cursor up/down lid dragging when camera is centered & locked
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isCameraLocked || isDialogOpen || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, [role="dialog"]')) return;
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startProgress: isLidOpen ? 1 : 0,
+      engaged: false,
+    };
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dy = drag.startY - e.clientY;
+    if (!drag.engaged && Math.abs(dy) > 6) {
+      drag.engaged = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unavailable
+      }
+    }
+    if (drag.engaged) {
+      const progress = Math.max(0, Math.min(1, drag.startProgress + dy / 190));
+      setLidDragAngle(-progress * 1.86);
+    }
+  };
+
+  const finishLidDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    if (drag.engaged) {
+      const dy = drag.startY - e.clientY;
+      const progress = Math.max(0, Math.min(1, drag.startProgress + dy / 190));
+      const shouldOpen = progress >= 0.42;
+      setIsLidOpen(shouldOpen);
+      if (!shouldOpen) {
+        setIsScreenOn(false);
+        setIsDialogOpen(false);
+      }
+      setLidDragAngle(null);
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+  };
+
+  // Keyboard shortcuts when workstation is active: ArrowUp/ArrowDown in locked mode & P for laptop power switch
+  useEffect(() => {
+    if (!isActive || isDialogOpen || isCustomizerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (isCameraLocked && e.key === 'ArrowUp' && !isLidOpen) {
+        e.preventDefault();
+        setIsLidOpen(true);
+      } else if (isCameraLocked && e.key === 'ArrowDown' && isLidOpen) {
+        e.preventDefault();
+        setIsLidOpen(false);
+        setIsScreenOn(false);
+        setIsDialogOpen(false);
+      } else if (
+        (e.key === 'p' || e.key === 'P') &&
+        isLidOpen &&
+        tag !== 'A' &&
+        tag !== 'BUTTON'
+      ) {
+        e.preventDefault();
+        handleTogglePower();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isActive,
+    isCameraLocked,
+    isCustomizerOpen,
+    isDialogOpen,
+    isLidOpen,
+    handleTogglePower,
+  ]);
 
   // Customizer popover Escape + outside click dismissal
   useEffect(() => {
@@ -192,13 +293,19 @@ export default function LaptopHero({
   const activeBrand = LAPTOP_BRANDS[brand];
   const activeColorway = getLaptopColorway(brand, colorwayId);
 
-  const statusText = !isLidOpen
-    ? 'Drag to orbit · Lid closed'
-    : !isScreenOn
-      ? 'Lid open · Press Power'
-      : !isDialogOpen
-        ? 'Screen on · Click wallpaper or open Commands'
-        : 'Commands open · Select a chapter';
+  const statusText = isDialogOpen
+    ? 'Commands open · Select a chapter'
+    : isCameraLocked
+      ? !isLidOpen
+        ? 'View centered · Drag cursor up to open lid'
+        : !isScreenOn
+          ? 'View centered · Press red switch on laptop · Drag down to close'
+          : 'View centered · Click screen or open Commands · Drag down to close'
+      : !isLidOpen
+        ? 'Drag to orbit 360° · Click lid or lock view to drag open'
+        : !isScreenOn
+          ? 'Lid open · Press the red power switch on the laptop'
+          : 'Screen on · Click wallpaper or open Commands';
 
   return (
     <div className="rpg-stage-backdrop flex h-full w-full flex-col">
@@ -251,9 +358,15 @@ export default function LaptopHero({
             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-frame)] sm:min-h-[40px]"
           >
             {theme === 'dark' ? (
-              <Sun className="h-3.5 w-3.5 text-[var(--accent-gold)]" aria-hidden="true" />
+              <Sun
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
             ) : (
-              <Moon className="h-3.5 w-3.5 text-[var(--accent-gold)]" aria-hidden="true" />
+              <Moon
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
             )}
             <span>{theme === 'dark' ? 'Folio' : 'Grimoire'}</span>
           </button>
@@ -261,11 +374,33 @@ export default function LaptopHero({
       </header>
 
       {/* Row 2: Dedicated 3D Laptop Stage & Contained RPG Command Dialog */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={finishLidDrag}
+        onPointerCancel={finishLidDrag}
+        className={`relative min-h-0 flex-1 overflow-hidden ${
+          isCameraLocked ? 'touch-none select-none' : ''
+        }`}
+      >
         <div
           aria-hidden="true"
           className="rpg-engraving-grain pointer-events-none absolute inset-0"
         />
+
+        {/* Keyboard-only accessible mirror of the physical red power switch on the laptop deck */}
+        {isLidOpen && (
+          <button
+            type="button"
+            onClick={handleTogglePower}
+            aria-pressed={isScreenOn}
+            className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-30 focus:rounded-[3px] focus:border focus:border-[var(--accent-crimson)] focus:bg-[var(--accent-crimson-solid)] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-[#faf3e6]"
+          >
+            {isScreenOn
+              ? 'Press laptop red power switch to turn off (P)'
+              : 'Press laptop red power switch to turn on (P)'}
+          </button>
+        )}
 
         <div className="relative h-full w-full">
           <Laptop3D
@@ -273,11 +408,14 @@ export default function LaptopHero({
             colorwayId={colorwayId}
             wallpaperUrl={wallpaperUrl}
             isLidOpen={isLidOpen}
+            lidDragAngle={lidDragAngle}
+            isCameraLocked={isCameraLocked}
             isScreenOn={isScreenOn}
             isDialogOpen={isDialogOpen}
             isActive={isActive}
             prefersReducedMotion={Boolean(prefersReducedMotion)}
             onToggleLid={handleToggleLid}
+            onTogglePower={handleTogglePower}
             onScreenWallpaperClick={handleWallpaperClick}
           />
         </div>
@@ -285,10 +423,10 @@ export default function LaptopHero({
         <AnimatePresence>
           {isLidOpen && isScreenOn && isDialogOpen && (
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+              initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.22 }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
                   setIsDialogOpen(false);
@@ -304,28 +442,62 @@ export default function LaptopHero({
                 initial={
                   prefersReducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, y: 12, scale: 0.98 }
+                    : {
+                        opacity: 0,
+                        x: 24,
+                        y: 10,
+                        scale: 0.94,
+                        clipPath: 'inset(0% 0% 18% 0%)',
+                      }
                 }
                 animate={
                   prefersReducedMotion
                     ? { opacity: 1 }
-                    : { opacity: 1, y: 0, scale: 1 }
+                    : {
+                        opacity: 1,
+                        x: 0,
+                        y: 0,
+                        scale: 1,
+                        clipPath: 'inset(0% 0% 0% 0%)',
+                      }
                 }
                 exit={
                   prefersReducedMotion
                     ? { opacity: 0 }
-                    : { opacity: 0, y: 12, scale: 0.98 }
+                    : {
+                        opacity: 0,
+                        x: 16,
+                        y: 6,
+                        scale: 0.96,
+                        clipPath: 'inset(0% 0% 12% 0%)',
+                        transition: { duration: 0.16, ease: 'easeIn' },
+                      }
                 }
-                transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : {
+                        type: 'spring',
+                        stiffness: 240,
+                        damping: 24,
+                        mass: 0.85,
+                      }
+                }
                 className="rpg-window flex max-h-full w-full max-w-[340px] flex-col"
               >
-                <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-inner)] px-4 py-3">
-                  <h2
+                <div className="relative flex shrink-0 items-center justify-between px-4 py-3">
+                  <motion.h2
                     id="rpg-command-title"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.24,
+                      delay: prefersReducedMotion ? 0 : 0.04,
+                    }}
                     className="font-serif text-lg font-semibold text-[var(--ink-primary)]"
                   >
                     Commands
-                  </h2>
+                  </motion.h2>
                   <button
                     type="button"
                     onClick={() => setIsDialogOpen(false)}
@@ -334,6 +506,18 @@ export default function LaptopHero({
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
+
+                  {/* Animated etched rule sweeping across header */}
+                  <motion.span
+                    aria-hidden="true"
+                    initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.34,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="pointer-events-none absolute right-0 bottom-0 left-0 h-px origin-left bg-[var(--border-inner)]"
+                  />
                 </div>
 
                 <nav
@@ -341,41 +525,61 @@ export default function LaptopHero({
                   className="min-h-0 flex-1 divide-y divide-[var(--border-inner)] overflow-y-auto"
                 >
                   {NAV_OPTIONS.map((option, idx) => (
-                    <Link
+                    <motion.div
                       key={option.href}
-                      ref={idx === 0 ? firstDialogLinkRef : undefined}
-                      href={option.href}
-                      onClick={(e) => handleNavClick(option.href, e)}
-                      className="group flex min-h-[48px] items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-window-alt)] focus-visible:bg-[var(--bg-window-alt)]"
+                      initial={
+                        prefersReducedMotion ? false : { opacity: 0, x: -12 }
+                      }
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0 : 0.26,
+                        delay: prefersReducedMotion ? 0 : 0.06 + idx * 0.055,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
                     >
-                      <div className="flex min-w-0 items-baseline gap-3">
-                        <span className="w-6 shrink-0 font-serif text-xs font-semibold text-[var(--accent-crimson)]">
-                          {option.numeral}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-serif text-base font-semibold text-[var(--ink-primary)]">
-                            {option.label}
-                          </div>
-                          <p className="truncate text-xs text-[var(--ink-secondary)]">
-                            {option.subtitle}
-                          </p>
-                        </div>
-                      </div>
-
-                      <span
-                        aria-hidden="true"
-                        className="shrink-0 text-sm text-[var(--accent-gold)] opacity-70 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                      <Link
+                        ref={idx === 0 ? firstDialogLinkRef : undefined}
+                        href={option.href}
+                        onClick={(e) => handleNavClick(option.href, e)}
+                        className="group flex min-h-[48px] items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-window-alt)] focus-visible:bg-[var(--bg-window-alt)]"
                       >
-                        ▸
-                      </span>
-                    </Link>
+                        <div className="flex min-w-0 items-baseline gap-3">
+                          <span className="w-6 shrink-0 font-serif text-xs font-semibold text-[var(--accent-crimson)]">
+                            {option.numeral}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-serif text-base font-semibold text-[var(--ink-primary)]">
+                              {option.label}
+                            </div>
+                            <p className="truncate text-xs text-[var(--ink-secondary)]">
+                              {option.subtitle}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 text-sm text-[var(--accent-gold)] opacity-70 transition-[transform,opacity] duration-150 group-hover:translate-x-1 group-hover:opacity-100 group-focus-visible:translate-x-1 group-focus-visible:opacity-100"
+                        >
+                          ▸
+                        </span>
+                      </Link>
+                    </motion.div>
                   ))}
                 </nav>
 
-                <div className="flex shrink-0 items-center justify-between border-t border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-4 py-2 text-xs text-[var(--ink-secondary)]">
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.22,
+                    delay: prefersReducedMotion ? 0 : 0.26,
+                  }}
+                  className="flex shrink-0 items-center justify-between border-t border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-4 py-2 text-xs text-[var(--ink-secondary)]"
+                >
                   <span>Select a chapter</span>
                   <span>Esc to close</span>
-                </div>
+                </motion.div>
               </motion.div>
             </motion.div>
           )}
@@ -419,6 +623,33 @@ export default function LaptopHero({
 
           <button
             type="button"
+            onClick={() => {
+              setLidDragAngle(null);
+              setIsCameraLocked((prev) => !prev);
+            }}
+            aria-pressed={isCameraLocked}
+            className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[3px] border px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+              isCameraLocked
+                ? 'border-[var(--accent-gold)] bg-[var(--bg-stage-glow)] text-[var(--ink-primary)]'
+                : 'border-[var(--border-inner)] bg-[var(--bg-window-alt)] text-[var(--ink-primary)] hover:border-[var(--border-frame)]'
+            }`}
+          >
+            {isCameraLocked ? (
+              <Lock
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Crosshair
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
+            )}
+            <span>{isCameraLocked ? 'Unlock 360°' : 'Center & drag lid'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleLid}
             aria-pressed={isLidOpen}
             className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-frame)] bg-[var(--bg-window-alt)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-stage-glow)] sm:text-sm"
@@ -427,36 +658,14 @@ export default function LaptopHero({
             <span>{isLidOpen ? 'Close lid' : 'Open lid'}</span>
           </button>
 
-          {isLidOpen && (
-            <button
-              type="button"
-              onClick={handleTogglePower}
-              aria-pressed={isScreenOn}
-              aria-label={
-                isScreenOn ? 'Turn off laptop screen' : 'Turn on laptop screen'
-              }
-              className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[3px] border px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
-                isScreenOn
-                  ? 'border-[var(--accent-crimson)] bg-[var(--accent-crimson-solid)] text-[#faf3e6] hover:bg-[var(--accent-crimson-hover)]'
-                  : 'border-[var(--border-frame)] bg-[var(--bg-window-alt)] text-[var(--ink-primary)] hover:border-[var(--accent-crimson)]'
-              }`}
-            >
-              <Power className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isScreenOn ? 'Power off' : 'Power on'}</span>
-            </button>
-          )}
-
           {isLidOpen && isScreenOn && (
             <button
               type="button"
               onClick={() => setIsDialogOpen((prev) => !prev)}
               aria-expanded={isDialogOpen}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-frame)] bg-[var(--bg-window-alt)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-gold)] sm:text-sm"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--accent-crimson)] bg-[var(--accent-crimson-solid)] px-3 py-1.5 text-xs font-medium text-[#faf3e6] transition-colors hover:bg-[var(--accent-crimson-hover)] sm:text-sm"
             >
-              <Terminal
-                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
-                aria-hidden="true"
-              />
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Commands</span>
             </button>
           )}

@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, OrbitControls, PerspectiveCamera, RoundedBox } from '@react-three/drei';
@@ -256,11 +263,14 @@ export interface Laptop3DProps {
   colorwayId?: string | null;
   wallpaperUrl?: string;
   isLidOpen: boolean;
+  lidDragAngle?: number | null;
+  isCameraLocked?: boolean;
   isScreenOn: boolean;
   isDialogOpen: boolean;
   isActive?: boolean;
   prefersReducedMotion?: boolean;
   onToggleLid: () => void;
+  onTogglePower: () => void;
   onScreenWallpaperClick: () => void;
 }
 
@@ -435,11 +445,21 @@ function createCarbonWeaveTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Declarative responsive camera memoized by viewport tier so re-renders
- * never reset the user's 360° OrbitControls angle.
+ * Declarative responsive camera & OrbitControls rig.
+ * Smoothly centers the laptop and locks 360° orbit when `isCameraLocked` is enabled.
  */
-const ResponsiveCameraRig = React.memo(function ResponsiveCameraRig() {
+const ResponsiveCameraRig = React.memo(function ResponsiveCameraRig({
+  isCameraLocked = false,
+  prefersReducedMotion = false,
+}: {
+  isCameraLocked?: boolean;
+  prefersReducedMotion?: boolean;
+}) {
   const size = useThree((state) => state.size);
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const targetPosVec = useMemo(() => new THREE.Vector3(), []);
+  const originVec = useMemo(() => new THREE.Vector3(0, 0, 0), []);
+
   const aspect = size.width / Math.max(1, size.height);
   const tier =
     size.width < 520
@@ -457,14 +477,48 @@ const ResponsiveCameraRig = React.memo(function ResponsiveCameraRig() {
     return { position: [0, 1.55, 5.4], fov: 34 };
   }, [tier]);
 
+  useFrame((state, delta) => {
+    if (!isCameraLocked) return;
+    const dt = Math.min(delta, 0.05);
+    const alpha = prefersReducedMotion ? 1 : 1 - Math.exp(-5.5 * dt);
+    targetPosVec.set(
+      cameraProps.position[0],
+      cameraProps.position[1],
+      cameraProps.position[2],
+    );
+    state.camera.position.lerp(targetPosVec, alpha);
+    if (controlsRef.current) {
+      controlsRef.current.target.lerp(originVec, alpha);
+      controlsRef.current.update();
+    } else {
+      state.camera.lookAt(0, 0, 0);
+    }
+  });
+
   return (
-    <PerspectiveCamera
-      makeDefault
-      position={cameraProps.position}
-      fov={cameraProps.fov}
-      near={0.1}
-      far={100}
-    />
+    <>
+      <PerspectiveCamera
+        makeDefault
+        position={cameraProps.position}
+        fov={cameraProps.fov}
+        near={0.1}
+        far={100}
+      />
+      <OrbitControls
+        ref={controlsRef}
+        enabled={!isCameraLocked}
+        enablePan={false}
+        enableZoom={true}
+        zoomSpeed={0.85}
+        minDistance={2.6}
+        maxDistance={11}
+        enableDamping={true}
+        dampingFactor={0.05}
+        rotateSpeed={0.8}
+        minPolarAngle={Math.PI / 6}
+        maxPolarAngle={Math.PI / 1.85}
+      />
+    </>
   );
 });
 
@@ -518,9 +572,9 @@ function buildKeyLayout(brand: LaptopBrandId): {
       };
       cursor += u * KEY_UNIT;
 
-      // Touch ID (Macbook) / Fingerprint power button (ThinkPad) at Fn-row end
+      // Physical lightly-red power switch at Fn-row top-right on every laptop model
       const isLastFnKey = rIdx === 0 && cIdx === row.units.length - 1;
-      if (isLastFnKey && (brand === 'apple' || isThinkPad)) {
+      if (isLastFnKey) {
         specialKey = spec;
         return;
       }
@@ -558,19 +612,32 @@ function buildKeyLayout(brand: LaptopBrandId): {
 function KeyboardDeck({
   brand,
   colorway,
+  deckTopY,
+  isLidOpen,
   isKeyboardLit,
   prefersReducedMotion = false,
+  onTogglePower,
+  onPowerHoverChange,
 }: {
   brand: LaptopBrandId;
   colorway: LaptopColorway;
+  deckTopY: number;
+  isLidOpen: boolean;
   isKeyboardLit: boolean;
   prefersReducedMotion?: boolean;
+  onTogglePower: () => void;
+  onPowerHoverChange: (hovered: boolean) => void;
 }) {
   const ledLevelRef = useRef(0);
+  const powerPressRef = useRef(0);
+  const powerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const [isPowerHovered, setIsPowerHovered] = useState(false);
   const wellLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const keyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const wasdMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const trackpadLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const powerCapMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const powerGroupRef = useRef<THREE.Group>(null);
   const keysMeshRef = useRef<THREE.InstancedMesh>(null);
   const wasdMeshRef = useRef<THREE.InstancedMesh>(null);
 
@@ -579,6 +646,7 @@ function KeyboardDeck({
   const isRog = brand === 'rog';
   const isHp = brand === 'hp';
   const isLightKeys = colorway.id === 'platinum-white';
+  const isLightShell = colorway.id === 'storm-silver';
 
   const { keys, wasdKeys, specialKey } = useMemo(() => buildKeyLayout(brand), [brand]);
 
@@ -646,12 +714,32 @@ function KeyboardDeck({
       const pulse = prefersReducedMotion ? 1 : 0.85 + Math.cos(t * 2.4) * 0.15;
       trackpadLedMatRef.current.emissiveIntensity = Math.max(0.16, lvl * 1.05 * pulse);
     }
+
+    // Soft tactile press return & gentle breathing glow on the lightly-red power switch
+    powerPressRef.current = prefersReducedMotion
+      ? 0
+      : THREE.MathUtils.lerp(powerPressRef.current, 0, 1 - Math.exp(-12 * dt));
+    if (powerGroupRef.current && specialKey) {
+      powerGroupRef.current.position.y = 0.011 - powerPressRef.current * 0.006;
+    }
+    if (powerCapMatRef.current) {
+      const idleBreath =
+        !isLidOpen
+          ? 0.05
+          : isKeyboardLit
+            ? 0.9
+            : prefersReducedMotion
+              ? 0.32
+              : 0.26 + Math.sin(t * 2.2) * 0.1;
+      const hoverBoost = isLidOpen && isPowerHovered ? 0.25 : 0;
+      powerCapMatRef.current.emissiveIntensity = idleBreath + hoverBoost;
+    }
   });
 
   const touchpad = isMac
     ? { w: 1.12, d: 0.56, z: 0.47 }
     : isThinkPad
-      ? { w: 0.82, d: 0.4, z: 0.5 }
+      ? { w: 0.88, d: 0.44, z: 0.495 }
       : isRog
         ? { w: 1.04, d: 0.53, z: 0.47 }
         : { w: 0.98, d: 0.5, z: 0.47 };
@@ -660,11 +748,13 @@ function KeyboardDeck({
   const trackpadRimColor = isRog
     ? '#7dd3fc'
     : isThinkPad
-      ? '#525866'
+      ? isLightShell
+        ? '#6b7385'
+        : '#4b5262'
       : '#64748b';
 
   return (
-    <group position={[0, 0.046, 0.02]}>
+    <group position={[0, deckTopY + 0.001, 0.02]}>
       {/* Recessed keyboard well with LED underglow */}
       <mesh position={[0, -0.002, -0.21]} receiveShadow>
         <boxGeometry args={[KEY_ROW_WIDTH + 0.04, 0.01, 0.73]} />
@@ -712,33 +802,86 @@ function KeyboardDeck({
         </instancedMesh>
       )}
 
-      {/* Macbook Touch ID key / ThinkPad fingerprint power button */}
+      {/* Physical lightly-red power switch on the laptop deck (all brands) */}
       {specialKey && (
-        <group position={[specialKey.x, 0.008, specialKey.z]}>
-          <mesh>
-            <boxGeometry args={[specialKey.w, 0.014, specialKey.d]} />
+        <group
+          ref={powerGroupRef}
+          position={[specialKey.x, 0.011, specialKey.z]}
+        >
+          {/* Generous invisible hit volume for effortless clicking */}
+          <mesh
+            position={[0, 0.015, 0]}
+            onPointerOver={(e) => {
+              if (!isLidOpen) return;
+              e.stopPropagation();
+              setIsPowerHovered(true);
+              onPowerHoverChange(true);
+            }}
+            onPointerOut={() => {
+              setIsPowerHovered(false);
+              onPowerHoverChange(false);
+            }}
+            onPointerDown={(e) => {
+              if (!isLidOpen) return;
+              e.stopPropagation();
+              powerDownPosRef.current = { x: e.clientX, y: e.clientY };
+            }}
+            onClick={(e) => {
+              if (!isLidOpen) return;
+              e.stopPropagation();
+              const start = powerDownPosRef.current;
+              if (
+                start &&
+                (Math.abs(e.clientX - start.x) > 6 ||
+                  Math.abs(e.clientY - start.y) > 6)
+              ) {
+                return;
+              }
+              powerPressRef.current = 1;
+              onTogglePower();
+            }}
+          >
+            <boxGeometry args={[0.26, 0.08, 0.24]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+
+          {/* Subtle metallic collar around the switch */}
+          <mesh position={[0, -0.002, 0]}>
+            <boxGeometry args={[specialKey.w + 0.018, 0.012, specialKey.d + 0.018]} />
+            <meshStandardMaterial color="#382529" metalness={0.55} roughness={0.32} />
+          </mesh>
+
+          {/* Lightly-red physical power switch cap */}
+          <mesh castShadow>
+            <boxGeometry args={[specialKey.w + 0.006, 0.018, specialKey.d + 0.006]} />
             <meshStandardMaterial
-              color={colorway.keyColor}
-              metalness={0.35}
-              roughness={0.22}
+              ref={powerCapMatRef}
+              color={isKeyboardLit ? '#f07474' : '#d96b6b'}
+              emissive="#ef4444"
+              emissiveIntensity={0.28}
+              metalness={0.2}
+              roughness={0.3}
             />
           </mesh>
-          {isMac && (
-            <mesh position={[0, 0.0075, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[0.022, 0.026, 32]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
-            </mesh>
-          )}
-          {isThinkPad && (
-            <mesh position={[specialKey.w / 2 - 0.018, 0.008, 0]}>
-              <sphereGeometry args={[0.006, 10, 10]} />
-              <meshStandardMaterial
-                color="#ffffff"
-                emissive="#ffffff"
-                emissiveIntensity={isKeyboardLit ? 1.2 : 0.2}
-              />
-            </mesh>
-          )}
+
+          {/* Crisp power-ring glyph & tiny indicator dot on top */}
+          <mesh position={[0, 0.0096, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.014, 0.019, 24]} />
+            <meshStandardMaterial
+              color={isKeyboardLit ? '#fff5f5' : '#fde8e8'}
+              emissive={isKeyboardLit ? '#fff5f5' : '#fca5a5'}
+              emissiveIntensity={isKeyboardLit ? 1.1 : 0.25}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, 0.0098, -0.014]}>
+            <boxGeometry args={[0.005, 0.002, 0.014]} />
+            <meshStandardMaterial
+              color={isKeyboardLit ? '#fff5f5' : '#fde8e8'}
+              emissive={isKeyboardLit ? '#fff5f5' : '#fca5a5'}
+              emissiveIntensity={isKeyboardLit ? 1.1 : 0.25}
+            />
+          </mesh>
         </group>
       )}
 
@@ -759,41 +902,71 @@ function KeyboardDeck({
         </mesh>
       )}
 
-      {/* ThinkPad P1: red TrackPoint + 3 physical buttons with red stripes */}
+      {/* ThinkPad P1: red TrackPoint + sculpted 3-button bar flush above trackpad */}
       {isThinkPad && (
         <>
-          <mesh position={[TRACKPOINT_X, 0.014, TRACKPOINT_Z]}>
-            <cylinderGeometry args={[0.02, 0.022, 0.02, 20]} />
+          <mesh position={[TRACKPOINT_X, 0.015, TRACKPOINT_Z]}>
+            <cylinderGeometry args={[0.021, 0.023, 0.022, 20]} />
             <meshStandardMaterial
               color="#e11d48"
               emissive="#e11d48"
-              emissiveIntensity={0.25}
-              roughness={0.5}
+              emissiveIntensity={0.28}
+              roughness={0.48}
             />
           </mesh>
 
-          <group position={[0, 0.004, 0.205]}>
-            {[-0.27, 0, 0.27].map((bx) => (
-              <mesh key={bx} position={[bx, 0, 0]}>
-                <boxGeometry args={[bx === 0 ? 0.22 : 0.3, 0.01, 0.065]} />
-                <meshStandardMaterial color="#252830" roughness={0.5} />
-              </mesh>
+          {/* Sculpted 3 physical TrackPoint buttons sitting directly flush above the touchpad */}
+          <group position={[0, 0.0055, 0.225]}>
+            {/* Recessed button tray */}
+            <mesh position={[0, -0.0035, 0]}>
+              <boxGeometry args={[0.9, 0.006, 0.082]} />
+              <meshStandardMaterial color="#16181f" roughness={0.65} />
+            </mesh>
+
+            {/* Left & Right TrackPoint buttons with authentic horizontal red top accent strip */}
+            {[-0.275, 0.275].map((bx) => (
+              <group key={bx} position={[bx, 0, 0]}>
+                <mesh castShadow receiveShadow>
+                  <boxGeometry args={[0.31, 0.011, 0.07]} />
+                  <meshStandardMaterial
+                    color={isLightShell ? '#363b47' : '#252933'}
+                    roughness={0.45}
+                    metalness={0.18}
+                  />
+                </mesh>
+                <mesh position={[0, 0.006, -0.022]}>
+                  <boxGeometry args={[0.25, 0.0018, 0.008]} />
+                  <meshStandardMaterial color="#e11d48" roughness={0.38} />
+                </mesh>
+              </group>
             ))}
-            {[-0.115, 0.115].map((rx) => (
-              <mesh key={rx} position={[rx, 0.0055, 0]}>
-                <boxGeometry args={[0.008, 0.002, 0.06]} />
-                <meshStandardMaterial color="#e11d48" roughness={0.4} />
+
+            {/* Center scroll button with tactile raised dots */}
+            <group position={[0, 0.0008, 0]}>
+              <mesh castShadow receiveShadow>
+                <boxGeometry args={[0.21, 0.0115, 0.07]} />
+                <meshStandardMaterial
+                  color={isLightShell ? '#3d4250' : '#2a2f3a'}
+                  roughness={0.42}
+                  metalness={0.18}
+                />
               </mesh>
-            ))}
+              {[-0.035, 0, 0.035].map((dx) => (
+                <mesh key={dx} position={[dx, 0.0064, 0]}>
+                  <cylinderGeometry args={[0.006, 0.006, 0.002, 10]} />
+                  <meshStandardMaterial color="#cbd5e1" roughness={0.4} />
+                </mesh>
+              ))}
+            </group>
           </group>
         </>
       )}
 
       {/* Touchpad with chamfered/LED rim so it stands out on all colorways */}
-      <group position={[0, 0.001, touchpad.z]}>
+      <group position={[0, 0.0025, touchpad.z]}>
         {/* Outer rim / Asus Zephyrus glowing light-blue LED trackpad border */}
         <mesh position={[0, -0.0005, 0]}>
-          <boxGeometry args={[touchpad.w + 0.022, 0.006, touchpad.d + 0.022]} />
+          <boxGeometry args={[touchpad.w + 0.024, 0.007, touchpad.d + 0.024]} />
           {isRog ? (
             <meshStandardMaterial
               ref={trackpadLedMatRef}
@@ -804,19 +977,25 @@ function KeyboardDeck({
           ) : (
             <meshStandardMaterial
               color={trackpadRimColor}
-              metalness={0.6}
+              metalness={0.55}
               roughness={0.3}
             />
           )}
         </mesh>
 
         {/* Main touchpad glass surface */}
-        <mesh position={[0, 0.0005, 0]} receiveShadow>
-          <boxGeometry args={[touchpad.w, 0.006, touchpad.d]} />
+        <mesh position={[0, 0.001, 0]} receiveShadow>
+          <boxGeometry args={[touchpad.w, 0.007, touchpad.d]} />
           <meshStandardMaterial
-            color={isThinkPad ? '#2c3039' : colorway.deckColor}
-            metalness={isThinkPad ? 0.32 : colorway.metalness * 0.85}
-            roughness={isThinkPad ? 0.36 : 0.2}
+            color={
+              isThinkPad
+                ? isLightShell
+                  ? '#9aa2b0'
+                  : '#242832'
+                : colorway.deckColor
+            }
+            metalness={isThinkPad ? 0.28 : colorway.metalness * 0.85}
+            roughness={isThinkPad ? 0.32 : 0.2}
           />
         </mesh>
 
@@ -1128,10 +1307,12 @@ function LaptopModel({
   colorwayId,
   wallpaperUrl,
   isLidOpen,
+  lidDragAngle = null,
   isScreenOn,
   isDialogOpen,
   prefersReducedMotion = false,
   onToggleLid,
+  onTogglePower,
   onScreenWallpaperClick,
 }: Laptop3DProps) {
   const brandConfig = LAPTOP_BRANDS[brand];
@@ -1229,30 +1410,85 @@ function LaptopModel({
     const t = state.clock.getElapsedTime();
 
     if (hingeRef.current) {
-      const targetAngle = isLidOpen ? -1.86 : 0;
+      const targetAngle =
+        lidDragAngle !== null ? lidDragAngle : isLidOpen ? -1.86 : 0;
+
       if (prefersReducedMotion) {
         hingeRef.current.rotation.x = targetAngle;
         hingeVelRef.current = 0;
+      } else if (lidDragAngle !== null) {
+        // Slow, silky tracking while dragging cursor up/down
+        const dragAlpha = 1 - Math.exp(-5.5 * dt);
+        hingeRef.current.rotation.x = THREE.MathUtils.lerp(
+          hingeRef.current.rotation.x,
+          targetAngle,
+          dragAlpha,
+        );
+        hingeVelRef.current = 0;
       } else {
-        const stiffness = isLidOpen ? 95 : 120;
-        const damping = isLidOpen ? 13 : 16;
+        // Slow, dreamy floating open/close glide (extra gentle when closing)
+        const stiffness = isLidOpen ? 5.2 : 3.8;
+        const damping = isLidOpen ? 4.5 : 3.9;
+        const maxSpeed = isLidOpen ? 1.2 : 1.05;
         const force = (targetAngle - hingeRef.current.rotation.x) * stiffness;
-        hingeVelRef.current += force * dt;
+        hingeVelRef.current = THREE.MathUtils.clamp(
+          hingeVelRef.current + force * dt,
+          -maxSpeed,
+          maxSpeed,
+        );
         hingeVelRef.current *= Math.exp(-damping * dt);
-        hingeRef.current.rotation.x += hingeVelRef.current * dt;
+        hingeRef.current.rotation.x = THREE.MathUtils.clamp(
+          hingeRef.current.rotation.x + hingeVelRef.current * dt,
+          -1.92,
+          0,
+        );
       }
     }
 
     if (laptopRootRef.current) {
-      const targetY = prefersReducedMotion
-        ? isHovered
-          ? 0.015
-          : 0
-        : (isDialogOpen ? -0.02 : Math.sin(t * 1.4) * 0.018) +
-          (isHovered ? 0.022 : 0);
-      laptopRootRef.current.position.y = prefersReducedMotion
-        ? targetY
-        : THREE.MathUtils.lerp(laptopRootRef.current.position.y, targetY, 0.1);
+      const lidRatio = hingeRef.current
+        ? Math.min(1, Math.max(0, -hingeRef.current.rotation.x / 1.86))
+        : isLidOpen
+          ? 1
+          : 0;
+
+      if (prefersReducedMotion) {
+        laptopRootRef.current.position.y = isHovered ? 0.015 : 0;
+        laptopRootRef.current.rotation.x = 0;
+        laptopRootRef.current.rotation.z = 0;
+      } else {
+        const floatAlpha = 1 - Math.exp(-3.0 * dt);
+        const gentleBob =
+          Math.sin(t * 0.85) * 0.044 + Math.cos(t * 0.42) * 0.014;
+        const targetY =
+          (isDialogOpen ? gentleBob * 0.45 - 0.01 : gentleBob) +
+          lidRatio * 0.032 +
+          (isHovered ? 0.024 : 0);
+
+        const hingeFloatPitch = THREE.MathUtils.clamp(
+          hingeVelRef.current * 0.028,
+          -0.06,
+          0.06,
+        );
+        const targetRotX = Math.sin(t * 0.65) * 0.022 + hingeFloatPitch;
+        const targetRotZ = Math.cos(t * 0.52) * 0.018;
+
+        laptopRootRef.current.position.y = THREE.MathUtils.lerp(
+          laptopRootRef.current.position.y,
+          targetY,
+          floatAlpha,
+        );
+        laptopRootRef.current.rotation.x = THREE.MathUtils.lerp(
+          laptopRootRef.current.rotation.x,
+          targetRotX,
+          floatAlpha,
+        );
+        laptopRootRef.current.rotation.z = THREE.MathUtils.lerp(
+          laptopRootRef.current.rotation.z,
+          targetRotZ,
+          floatAlpha,
+        );
+      }
     }
 
     currentPowerRef.current = prefersReducedMotion
@@ -1262,7 +1498,7 @@ function LaptopModel({
       : THREE.MathUtils.lerp(
           currentPowerRef.current,
           isLidOpen && isScreenOn ? 1 : 0,
-          0.14,
+          1 - Math.exp(-5.5 * dt),
         );
 
     if (screenMatRef.current) {
@@ -1273,8 +1509,8 @@ function LaptopModel({
       );
       screenMatRef.current.emissiveIntensity = currentPowerRef.current * 0.92;
       screenMatRef.current.roughness = THREE.MathUtils.lerp(
-        0.08,
-        0.26,
+        0.12,
+        0.34,
         currentPowerRef.current,
       );
     }
@@ -1302,7 +1538,7 @@ function LaptopModel({
   const lidDepth = isMac ? 1.75 : 1.72;
   const lidCenterY = isMac ? 0.028 : 0.032;
   const lidCenterZ = isMac ? 0.865 : 0.86;
-  const hingeY = isMac ? 0.042 : 0.048;
+  const hingeY = isThinkPad ? 0.058 : isMac ? 0.042 : 0.048;
   const hingeZ = isMac ? -0.865 : -0.84;
 
   const shellMap = colorway.weave ? carbonWeave : null;
@@ -1402,8 +1638,12 @@ function LaptopModel({
         <KeyboardDeck
           brand={brand}
           colorway={colorway}
+          deckTopY={baseThickness / 2}
+          isLidOpen={isLidOpen}
           isKeyboardLit={isPoweredOn}
           prefersReducedMotion={prefersReducedMotion}
+          onTogglePower={onTogglePower}
+          onPowerHoverChange={setIsHovered}
         />
 
         {/* Hinge: MacBook uses a recessed internal clutch (flush when closed); others use a rear barrel */}
@@ -1528,7 +1768,7 @@ function LaptopModel({
               map={activeWallpaper}
               emissive="#ffffff"
               emissiveMap={activeWallpaper}
-              metalness={0.08}
+              metalness={0.02}
               polygonOffset
               polygonOffsetFactor={-1}
               polygonOffsetUnits={-1}
@@ -1601,7 +1841,10 @@ export default function Laptop3D(props: Laptop3DProps) {
             gl.shadowMap.type = THREE.PCFShadowMap;
           }}
         >
-          <ResponsiveCameraRig />
+          <ResponsiveCameraRig
+            isCameraLocked={props.isCameraLocked}
+            prefersReducedMotion={props.prefersReducedMotion}
+          />
 
           {/* Brighter studio lighting so dark laptop interiors & keycaps are clearly visible */}
           <ambientLight intensity={1.35} />
@@ -1618,7 +1861,7 @@ export default function Laptop3D(props: Laptop3DProps) {
           <directionalLight position={[-4, 5, -3]} intensity={1.35} color="#f1f5f9" />
           <directionalLight position={[0, 6, 3.5]} intensity={1.1} color="#ffffff" />
 
-          <pointLight position={[0, 3.2, 2.5]} intensity={11} distance={12} color="#ffffff" />
+          <pointLight position={[0, 4.4, 3.8]} intensity={7} distance={14} color="#ffffff" />
 
           <LaptopModel {...props} />
 
@@ -1631,19 +1874,6 @@ export default function Laptop3D(props: Laptop3DProps) {
             frames={1}
             resolution={256}
             color="#0f172a"
-          />
-
-          <OrbitControls
-            enablePan={false}
-            enableZoom={true}
-            zoomSpeed={0.85}
-            minDistance={2.6}
-            maxDistance={11}
-            enableDamping={true}
-            dampingFactor={0.07}
-            rotateSpeed={0.85}
-            minPolarAngle={Math.PI / 6}
-            maxPolarAngle={Math.PI / 1.85}
           />
         </Canvas>
       </CanvasErrorBoundary>
