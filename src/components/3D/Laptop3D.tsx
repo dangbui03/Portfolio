@@ -258,6 +258,8 @@ export interface Laptop3DProps {
   isLidOpen: boolean;
   isScreenOn: boolean;
   isDialogOpen: boolean;
+  isActive?: boolean;
+  prefersReducedMotion?: boolean;
   onToggleLid: () => void;
   onScreenWallpaperClick: () => void;
 }
@@ -280,103 +282,129 @@ function makeCanvasTexture(
 }
 
 /**
- * Generates a crisp hardcoded desktop wallpaper texture on an offscreen canvas.
+ * Generates a grim-storybook desktop wallpaper texture on an offscreen canvas.
  */
 function createHardcodedWallpaperTexture(): THREE.CanvasTexture {
   return makeCanvasTexture(1280, 800, (ctx) => {
-    const sky = ctx.createLinearGradient(0, 0, 1280, 800);
-    sky.addColorStop(0, '#0f172a');
-    sky.addColorStop(0.45, '#1e293b');
-    sky.addColorStop(0.78, '#334155');
-    sky.addColorStop(1, '#ea580c');
+    const sky = ctx.createLinearGradient(0, 0, 0, 800);
+    sky.addColorStop(0, '#0b090f');
+    sky.addColorStop(0.55, '#1a131f');
+    sky.addColorStop(1, '#2c1a24');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 1280, 800);
 
-    const sunGrad = ctx.createRadialGradient(890, 270, 20, 890, 270, 230);
-    sunGrad.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
-    sunGrad.addColorStop(0.35, 'rgba(249, 115, 22, 0.55)');
-    sunGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-    ctx.fillStyle = sunGrad;
+    // Pale antique-bone moon with soft crimson-amber halo
+    const moonGrad = ctx.createRadialGradient(890, 260, 24, 890, 260, 250);
+    moonGrad.addColorStop(0, 'rgba(239, 230, 213, 0.92)');
+    moonGrad.addColorStop(0.32, 'rgba(180, 74, 74, 0.35)');
+    moonGrad.addColorStop(0.68, 'rgba(219, 176, 103, 0.12)');
+    moonGrad.addColorStop(1, 'rgba(11, 9, 15, 0)');
+    ctx.fillStyle = moonGrad;
     ctx.beginPath();
-    ctx.arc(890, 270, 230, 0, Math.PI * 2);
+    ctx.arc(890, 260, 250, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = '#efe6d5';
     ctx.beginPath();
-    ctx.arc(890, 270, 68, 0, Math.PI * 2);
+    ctx.arc(890, 260, 62, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+    // Subtle stars
+    ctx.fillStyle = 'rgba(239, 230, 213, 0.45)';
     const starCoords = [
-      [140, 110],
-      [280, 180],
-      [420, 95],
-      [590, 150],
-      [710, 88],
-      [1080, 130],
-      [1160, 210],
-      [210, 270],
+      [140, 120],
+      [290, 185],
+      [430, 105],
+      [605, 160],
+      [715, 95],
+      [1080, 135],
+      [1155, 215],
+      [215, 275],
     ];
     for (const [sx, sy] of starCoords) {
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 2, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.fillStyle = '#1e293b';
+    // Distant ridge & cathedral spire silhouettes
+    ctx.fillStyle = '#151019';
     ctx.beginPath();
-    ctx.moveTo(0, 560);
-    ctx.lineTo(240, 405);
-    ctx.lineTo(480, 515);
-    ctx.lineTo(740, 360);
-    ctx.lineTo(1010, 495);
-    ctx.lineTo(1280, 385);
+    ctx.moveTo(0, 585);
+    ctx.lineTo(180, 465);
+    ctx.lineTo(220, 485);
+    ctx.lineTo(250, 355); // spire 1
+    ctx.lineTo(280, 485);
+    ctx.lineTo(440, 535);
+    ctx.lineTo(660, 420);
+    ctx.lineTo(745, 455);
+    ctx.lineTo(772, 330); // tall cathedral spire
+    ctx.lineTo(800, 460);
+    ctx.lineTo(990, 515);
+    ctx.lineTo(1140, 435);
+    ctx.lineTo(1280, 495);
     ctx.lineTo(1280, 800);
     ctx.lineTo(0, 800);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
+    // Foreground dark forest / ridge
+    ctx.fillStyle = '#0d0a10';
     ctx.beginPath();
-    ctx.moveTo(0, 625);
-    ctx.lineTo(310, 490);
-    ctx.lineTo(590, 590);
-    ctx.lineTo(860, 465);
-    ctx.lineTo(1140, 575);
-    ctx.lineTo(1280, 515);
+    ctx.moveTo(0, 645);
+    ctx.lineTo(160, 565);
+    ctx.lineTo(310, 610);
+    ctx.lineTo(520, 540);
+    ctx.lineTo(710, 615);
+    ctx.lineTo(940, 530);
+    ctx.lineTo(1140, 595);
+    ctx.lineTo(1280, 550);
     ctx.lineTo(1280, 800);
     ctx.lineTo(0, 800);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.fillRect(0, 0, 1280, 42);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-    ctx.fillText('PORTFOLIO OS // 2.4', 28, 27);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('ONLINE · CLICK WALLPAPER', 1252, 27);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+    // Top bar
+    ctx.fillStyle = 'rgba(13, 11, 15, 0.84)';
+    ctx.fillRect(0, 0, 1280, 46);
+    ctx.strokeStyle = '#3c332d';
     ctx.lineWidth = 2;
-    const badgeW = 420;
-    const badgeH = 74;
-    const badgeX = (1280 - badgeW) / 2;
-    const badgeY = 635;
     ctx.beginPath();
-    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 16);
-    ctx.fill();
+    ctx.moveTo(0, 46);
+    ctx.lineTo(1280, 46);
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-    ctx.fillText('TAP SCREEN TO OPEN MENU', 640, 672);
-    ctx.fillStyle = '#fb923c';
-    ctx.font = '600 14px monospace';
-    ctx.fillText('PROFILE · PROJECTS · BLOG · CONTACT', 640, 696);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#efe6d5';
+    ctx.font = '600 18px Georgia, serif';
+    ctx.fillText('WORKSTATION', 28, 30);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#b9ad99';
+    ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Click screen for commands', 1252, 30);
+
+    // Lower double-bordered etched RPG prompt box
+    const badgeW = 480;
+    const badgeH = 82;
+    const badgeX = (1280 - badgeW) / 2;
+    const badgeY = 632;
+
+    ctx.fillStyle = '#19151d';
+    ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.strokeStyle = '#8f7e67';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.strokeStyle = '#3c332d';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(badgeX + 6, badgeY + 6, badgeW - 12, badgeH - 12);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#efe6d5';
+    ctx.font = '600 22px Georgia, serif';
+    ctx.fillText('Click screen to open commands', 640, 668);
+    ctx.fillStyle = '#dbb067';
+    ctx.font = '500 15px Georgia, serif';
+    ctx.fillText('About · Projects · Journal · Contact', 640, 696);
   });
 }
 
@@ -531,10 +559,12 @@ function KeyboardDeck({
   brand,
   colorway,
   isKeyboardLit,
+  prefersReducedMotion = false,
 }: {
   brand: LaptopBrandId;
   colorway: LaptopColorway;
   isKeyboardLit: boolean;
+  prefersReducedMotion?: boolean;
 }) {
   const ledLevelRef = useRef(0);
   const wellLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -590,11 +620,15 @@ function KeyboardDeck({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.getElapsedTime();
-    ledLevelRef.current = THREE.MathUtils.lerp(
-      ledLevelRef.current,
-      isKeyboardLit ? 1 : 0,
-      1 - Math.exp(-10 * dt),
-    );
+    ledLevelRef.current = prefersReducedMotion
+      ? isKeyboardLit
+        ? 1
+        : 0
+      : THREE.MathUtils.lerp(
+          ledLevelRef.current,
+          isKeyboardLit ? 1 : 0,
+          1 - Math.exp(-10 * dt),
+        );
     const lvl = ledLevelRef.current;
 
     if (wellLedMatRef.current) {
@@ -605,11 +639,11 @@ function KeyboardDeck({
         lvl * (isRog ? 0.36 : isLightKeys ? 0.12 : 0.26);
     }
     if (wasdMatRef.current) {
-      const pulse = 0.88 + Math.sin(t * 2.8) * 0.12;
+      const pulse = prefersReducedMotion ? 1 : 0.88 + Math.sin(t * 2.8) * 0.12;
       wasdMatRef.current.emissiveIntensity = Math.max(0.22, lvl * 1.1 * pulse);
     }
     if (trackpadLedMatRef.current) {
-      const pulse = 0.85 + Math.cos(t * 2.4) * 0.15;
+      const pulse = prefersReducedMotion ? 1 : 0.85 + Math.cos(t * 2.4) * 0.15;
       trackpadLedMatRef.current.emissiveIntensity = Math.max(0.16, lvl * 1.05 * pulse);
     }
   });
@@ -1096,6 +1130,7 @@ function LaptopModel({
   isLidOpen,
   isScreenOn,
   isDialogOpen,
+  prefersReducedMotion = false,
   onToggleLid,
   onScreenWallpaperClick,
 }: Laptop3DProps) {
@@ -1195,30 +1230,40 @@ function LaptopModel({
 
     if (hingeRef.current) {
       const targetAngle = isLidOpen ? -1.86 : 0;
-      const stiffness = isLidOpen ? 95 : 120;
-      const damping = isLidOpen ? 13 : 16;
-      const force = (targetAngle - hingeRef.current.rotation.x) * stiffness;
-      hingeVelRef.current += force * dt;
-      hingeVelRef.current *= Math.exp(-damping * dt);
-      hingeRef.current.rotation.x += hingeVelRef.current * dt;
+      if (prefersReducedMotion) {
+        hingeRef.current.rotation.x = targetAngle;
+        hingeVelRef.current = 0;
+      } else {
+        const stiffness = isLidOpen ? 95 : 120;
+        const damping = isLidOpen ? 13 : 16;
+        const force = (targetAngle - hingeRef.current.rotation.x) * stiffness;
+        hingeVelRef.current += force * dt;
+        hingeVelRef.current *= Math.exp(-damping * dt);
+        hingeRef.current.rotation.x += hingeVelRef.current * dt;
+      }
     }
 
     if (laptopRootRef.current) {
-      const targetY =
-        (isDialogOpen ? -0.02 : Math.sin(t * 1.4) * 0.018) +
-        (isHovered ? 0.022 : 0);
-      laptopRootRef.current.position.y = THREE.MathUtils.lerp(
-        laptopRootRef.current.position.y,
-        targetY,
-        0.1,
-      );
+      const targetY = prefersReducedMotion
+        ? isHovered
+          ? 0.015
+          : 0
+        : (isDialogOpen ? -0.02 : Math.sin(t * 1.4) * 0.018) +
+          (isHovered ? 0.022 : 0);
+      laptopRootRef.current.position.y = prefersReducedMotion
+        ? targetY
+        : THREE.MathUtils.lerp(laptopRootRef.current.position.y, targetY, 0.1);
     }
 
-    currentPowerRef.current = THREE.MathUtils.lerp(
-      currentPowerRef.current,
-      isLidOpen && isScreenOn ? 1 : 0,
-      0.14,
-    );
+    currentPowerRef.current = prefersReducedMotion
+      ? isLidOpen && isScreenOn
+        ? 1
+        : 0
+      : THREE.MathUtils.lerp(
+          currentPowerRef.current,
+          isLidOpen && isScreenOn ? 1 : 0,
+          0.14,
+        );
 
     if (screenMatRef.current) {
       screenMatRef.current.color.lerpColors(
@@ -1354,7 +1399,12 @@ function LaptopModel({
           </mesh>
         ))}
 
-        <KeyboardDeck brand={brand} colorway={colorway} isKeyboardLit={isPoweredOn} />
+        <KeyboardDeck
+          brand={brand}
+          colorway={colorway}
+          isKeyboardLit={isPoweredOn}
+          prefersReducedMotion={prefersReducedMotion}
+        />
 
         {/* Hinge: MacBook uses a recessed internal clutch (flush when closed); others use a rear barrel */}
         {isMac ? (
@@ -1490,66 +1540,113 @@ function LaptopModel({
   );
 }
 
+interface CanvasErrorBoundaryState {
+  hasError: boolean;
+}
+
+class CanvasErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  CanvasErrorBoundaryState
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): CanvasErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="grid h-full w-full place-items-center p-6">
+          <div className="rpg-window max-w-md p-6 text-center">
+            <p className="font-serif text-lg font-semibold text-[var(--ink-primary)]">
+              3D workstation view unavailable
+            </p>
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
+              3D workstation view unavailable. Use the navigation bar above to browse pages.
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function Laptop3D(props: Laptop3DProps) {
+  const { isActive = true } = props;
+
   return (
-    <div className="h-full w-full">
-      <Canvas
-        shadows={{ type: THREE.PCFShadowMap }}
-        dpr={[1, 1.75]}
-        camera={{ position: [0, 1.55, 5.4], fov: 34 }}
-        gl={{
-          antialias: true,
-          alpha: true,
-          powerPreference: 'high-performance',
-        }}
-        onCreated={({ gl }) => {
-          gl.shadowMap.enabled = true;
-          gl.shadowMap.type = THREE.PCFShadowMap;
-        }}
-      >
-        <ResponsiveCameraRig />
+    <div
+      className="h-full w-full"
+      role="img"
+      aria-label="Interactive 3D laptop model. Drag to orbit, scroll to zoom."
+    >
+      <CanvasErrorBoundary>
+        <Canvas
+          frameloop={isActive ? 'always' : 'never'}
+          shadows={{ type: THREE.PCFShadowMap }}
+          dpr={[1, 1.75]}
+          camera={{ position: [0, 1.55, 5.4], fov: 34 }}
+          gl={{
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance',
+          }}
+          onCreated={({ gl }) => {
+            gl.shadowMap.enabled = true;
+            gl.shadowMap.type = THREE.PCFShadowMap;
+          }}
+        >
+          <ResponsiveCameraRig />
 
-        {/* Brighter studio lighting so dark laptop interiors & keycaps are clearly visible */}
-        <ambientLight intensity={1.35} />
-        <hemisphereLight args={['#ffffff', '#64748b', 0.9]} />
+          {/* Brighter studio lighting so dark laptop interiors & keycaps are clearly visible */}
+          <ambientLight intensity={1.35} />
+          <hemisphereLight args={['#ffffff', '#64748b', 0.9]} />
 
-        <directionalLight
-          position={[4, 7, 5]}
-          intensity={2.4}
-          castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
-        />
+          <directionalLight
+            position={[4, 7, 5]}
+            intensity={2.4}
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
+          />
 
-        <directionalLight position={[-4, 5, -3]} intensity={1.35} color="#f1f5f9" />
-        <directionalLight position={[0, 6, 3.5]} intensity={1.1} color="#ffffff" />
+          <directionalLight position={[-4, 5, -3]} intensity={1.35} color="#f1f5f9" />
+          <directionalLight position={[0, 6, 3.5]} intensity={1.1} color="#ffffff" />
 
-        <pointLight position={[0, 3.2, 2.5]} intensity={11} distance={12} color="#ffffff" />
+          <pointLight position={[0, 3.2, 2.5]} intensity={11} distance={12} color="#ffffff" />
 
-        <LaptopModel {...props} />
+          <LaptopModel {...props} />
 
-        <ContactShadows
-          position={[0, -0.34, 0]}
-          opacity={0.34}
-          scale={5.2}
-          blur={2.2}
-          far={2.6}
-          color="#0f172a"
-        />
+          <ContactShadows
+            position={[0, -0.34, 0]}
+            opacity={0.34}
+            scale={5.2}
+            blur={2.2}
+            far={2.6}
+            frames={1}
+            resolution={256}
+            color="#0f172a"
+          />
 
-        <OrbitControls
-          enablePan={false}
-          enableZoom={true}
-          zoomSpeed={0.85}
-          minDistance={2.6}
-          maxDistance={11}
-          enableDamping={true}
-          dampingFactor={0.07}
-          rotateSpeed={0.85}
-          minPolarAngle={Math.PI / 6}
-          maxPolarAngle={Math.PI / 1.85}
-        />
-      </Canvas>
+          <OrbitControls
+            enablePan={false}
+            enableZoom={true}
+            zoomSpeed={0.85}
+            minDistance={2.6}
+            maxDistance={11}
+            enableDamping={true}
+            dampingFactor={0.07}
+            rotateSpeed={0.85}
+            minPolarAngle={Math.PI / 6}
+            maxPolarAngle={Math.PI / 1.85}
+          />
+        </Canvas>
+      </CanvasErrorBoundary>
     </div>
   );
 }

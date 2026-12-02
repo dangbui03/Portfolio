@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { EB_Garamond, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+
+const ebGaramond = EB_Garamond({
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-eb-garamond",
+  subsets: ["latin"],
+});
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,8 +20,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Interactive 3D Portfolio | Workstation",
-  description: "An interactive Three.js 3D laptop workstation portfolio with customizable hardware and manga navigation.",
+  title: {
+    default: "Workstation | Portfolio",
+    template: "%s | Portfolio",
+  },
+  description:
+    "Interactive 3D laptop workstation portfolio with dark-storybook RPG navigation, hardware studies, and web engineering.",
 };
 
 export default function RootLayout({
@@ -23,9 +34,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth" data-scroll-behavior="smooth">
+    <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background text-foreground antialiased selection:bg-[#d97706]/20 selection:text-[#78350f]`}
+        className={`${ebGaramond.variable} ${geistSans.variable} ${geistMono.variable} min-h-screen bg-[var(--bg-void)] text-[var(--ink-primary)] antialiased`}
       >
         {children}
       </body>

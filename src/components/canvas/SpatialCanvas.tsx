@@ -1,10 +1,16 @@
-"use client";
+'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { Compass, ArrowLeft, Sparkles, BookOpen, Layers, Mail } from "lucide-react";
-import LaptopHero from "@/components/hero/LaptopHero";
-import type { PortfolioRoute } from "@/lib/routes";
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowLeft, Mail, Moon, Sun } from 'lucide-react';
+import LaptopHero from '@/components/hero/LaptopHero';
+import {
+  CONTACT_EMAIL,
+  NAV_OPTIONS,
+  ROUTE_META,
+  type PortfolioRoute,
+} from '@/lib/routes';
 
 export interface SpatialCanvasProps {
   initialRoute?: PortfolioRoute;
@@ -13,136 +19,291 @@ export interface SpatialCanvasProps {
 interface NodeCoordinate {
   x: string;
   y: string;
-  label: string;
-  trail: string;
-  distance: string;
 }
 
 /**
- * Spatial 2D coordinates for each route relative to the Home Workstation center (0vw, 0dvh).
+ * Spatial 2D coordinates for each route relative to the Workstation center (0vw, 0dvh).
  */
 const SPATIAL_COORDS: Record<PortfolioRoute, NodeCoordinate> = {
-  "/": {
-    x: "0vw",
-    y: "0dvh",
-    label: "Workstation Center",
-    trail: "Origin (0, 0)",
-    distance: "0.0 km",
-  },
-  "/about": {
-    x: "100vw",
-    y: "100dvh",
-    label: "About the Journey",
-    trail: "North-West Trail",
-    distance: "0.2 km",
-  },
-  "/blog": {
-    x: "-100vw",
-    y: "100dvh",
-    label: "Field Notes & Essays",
-    trail: "North-East Trail",
-    distance: "0.6 km",
-  },
-  "/projects": {
-    x: "100vw",
-    y: "-100dvh",
-    label: "Selected Works & Tools",
-    trail: "South-West Trail",
-    distance: "1.2 km",
-  },
-  "/contact": {
-    x: "-100vw",
-    y: "-100dvh",
-    label: "Campfire & Contact",
-    trail: "South-East Trail",
-    distance: "1.8 km",
-  },
+  '/': { x: '0vw', y: '0dvh' },
+  '/about': { x: '100vw', y: '100dvh' },
+  '/blog': { x: '-100vw', y: '100dvh' },
+  '/projects': { x: '100vw', y: '-100dvh' },
+  '/contact': { x: '-100vw', y: '-100dvh' },
 };
 
 function normalizeRoute(pathname: string): PortfolioRoute {
-  if (pathname.startsWith("/about")) return "/about";
-  if (pathname.startsWith("/blog")) return "/blog";
-  if (pathname.startsWith("/projects")) return "/projects";
-  if (pathname.startsWith("/contact")) return "/contact";
-  return "/";
+  if (pathname.startsWith('/about')) return '/about';
+  if (pathname.startsWith('/blog')) return '/blog';
+  if (pathname.startsWith('/projects')) return '/projects';
+  if (pathname.startsWith('/contact')) return '/contact';
+  return '/';
+}
+
+interface SubpageLayoutProps {
+  route: Exclude<PortfolioRoute, '/'>;
+  isActive: boolean;
+  positionClass: string;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  intro: string;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  onNavigate: (route: PortfolioRoute) => void;
+  children: React.ReactNode;
+}
+
+function SubpageLayout({
+  route,
+  isActive,
+  positionClass,
+  headingRef,
+  intro,
+  theme,
+  onToggleTheme,
+  onNavigate,
+  children,
+}: SubpageLayoutProps) {
+  const info = ROUTE_META[route];
+  const headingId = `heading-${route.slice(1)}`;
+
+  const handleLinkClick = (
+    target: PortfolioRoute,
+    e: React.MouseEvent<HTMLAnchorElement>,
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onNavigate(target);
+  };
+
+  return (
+    <section
+      inert={!isActive}
+      aria-hidden={!isActive}
+      aria-labelledby={headingId}
+      className={`rpg-stage-backdrop absolute flex h-dvh w-screen flex-col overflow-y-auto ${positionClass}`}
+    >
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-inner)] bg-[var(--bg-window)] px-4 py-2.5 sm:px-8">
+        <Link
+          href="/"
+          onClick={(e) => handleLinkClick('/', e)}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-[3px] border border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-3 py-1.5 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-frame)]"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Return to Workstation</span>
+          <span className="hidden text-xs text-[var(--ink-secondary)] sm:inline">
+            (Esc)
+          </span>
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+          <nav
+            aria-label="Pages"
+            className="flex flex-wrap items-center gap-1 sm:gap-1.5"
+          >
+            {NAV_OPTIONS.map((option) => {
+              const current = option.href === route;
+              return (
+                <Link
+                  key={option.href}
+                  href={option.href}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={(e) => handleLinkClick(option.href, e)}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 text-sm font-medium transition-colors sm:min-h-[40px] sm:px-3 ${
+                    current
+                      ? 'bg-[var(--bg-window-alt)] text-[var(--ink-primary)]'
+                      : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-window-alt)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {current && (
+                    <span
+                      aria-hidden="true"
+                      className="text-xs text-[var(--accent-crimson)]"
+                    >
+                      ▸
+                    </span>
+                  )}
+                  <span>{option.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={
+              theme === 'dark'
+                ? 'Switch to light folio theme'
+                : 'Switch to dark grimoire theme'
+            }
+            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-frame)] sm:min-h-[40px]"
+          >
+            {theme === 'dark' ? (
+              <Sun
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Moon
+                className="h-3.5 w-3.5 text-[var(--accent-gold)]"
+                aria-hidden="true"
+              />
+            )}
+            <span>{theme === 'dark' ? 'Folio' : 'Grimoire'}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-8 sm:py-12">
+        <p className="font-serif text-sm italic text-[var(--accent-crimson)]">
+          Chapter {info.numeral} · {info.label}
+        </p>
+
+        <h1
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="mt-1 mb-3 font-serif text-3xl font-semibold text-[var(--ink-primary)] sm:text-5xl"
+        >
+          {info.label}
+        </h1>
+
+        <p className="mb-8 text-base leading-relaxed text-[var(--ink-secondary)]">
+          {intro}
+        </p>
+
+        <div className="rpg-window divide-y divide-[var(--border-inner)]">
+          {children}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function SpatialCanvas({
-  initialRoute = "/",
+  initialRoute = '/',
 }: SpatialCanvasProps) {
   const [activeRoute, setActiveRoute] = useState<PortfolioRoute>(initialRoute);
   const activeRouteRef = useRef<PortfolioRoute>(initialRoute);
   const prefersReducedMotion = useReducedMotion();
 
+  const [themeOverride, setThemeOverride] = useState<'dark' | 'light' | null>(
+    null,
+  );
+  const [osTheme, setOsTheme] = useState<'dark' | 'light'>('dark');
+
+  const homeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const aboutHeadingRef = useRef<HTMLHeadingElement>(null);
+  const projectsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const blogHeadingRef = useRef<HTMLHeadingElement>(null);
+  const contactHeadingRef = useRef<HTMLHeadingElement>(null);
+  const didMountRef = useRef(false);
+
+  const activeTheme = themeOverride ?? osTheme;
+
   useEffect(() => {
     activeRouteRef.current = activeRoute;
   }, [activeRoute]);
 
-  // Navigate to a spatial node and push history state outside React's state updater
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const sync = () => setOsTheme(mq.matches ? 'light' : 'dark');
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (themeOverride) {
+      document.documentElement.dataset.theme = themeOverride;
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  }, [themeOverride]);
+
+  const handleToggleTheme = useCallback(() => {
+    setThemeOverride((prev) => {
+      const current = prev ?? osTheme;
+      return current === 'dark' ? 'light' : 'dark';
+    });
+  }, [osTheme]);
+
+  // Update document title and focus active route heading on navigation
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = ROUTE_META[activeRoute].pageTitle;
+
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+
+    const headingMap: Record<
+      PortfolioRoute,
+      React.RefObject<HTMLHeadingElement | null>
+    > = {
+      '/': homeHeadingRef,
+      '/about': aboutHeadingRef,
+      '/projects': projectsHeadingRef,
+      '/blog': blogHeadingRef,
+      '/contact': contactHeadingRef,
+    };
+
+    const raf = requestAnimationFrame(() => {
+      headingMap[activeRoute].current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeRoute]);
+
   const navigateTo = useCallback((target: PortfolioRoute) => {
     if (activeRouteRef.current === target) return;
     activeRouteRef.current = target;
-    if (typeof window !== "undefined") {
-      window.history.pushState({ spatialRoute: target }, "", target);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ spatialRoute: target }, '', target);
     }
     setActiveRoute(target);
   }, []);
 
-  // Listen to browser Back / Forward buttons (popstate) to reverse the spatial camera
-  useEffect(() => {
-    if (typeof window === "undefined") return;
+  const handleInlineLinkClick = (
+    target: PortfolioRoute,
+    e: React.MouseEvent<HTMLAnchorElement>,
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    navigateTo(target);
+  };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     const handlePopState = () => {
       const nextRoute = normalizeRoute(window.location.pathname);
       activeRouteRef.current = nextRoute;
       setActiveRoute(nextRoute);
     };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Support Escape key to pan back to the Crossroads signpost
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && activeRoute !== "/") {
-        navigateTo("/");
+      if (e.key === 'Escape' && activeRoute !== '/') {
+        navigateTo('/');
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeRoute, navigateTo]);
 
   const cameraTarget = SPATIAL_COORDS[activeRoute];
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#f4ecdc] text-[#3a2014] select-none">
-      {/* Subtle Spatial Canvas Grid / Parchment Texture Overlay */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-35"
-        style={{
-          backgroundImage:
-            "radial-gradient(#b45309 0.75px, transparent 0.75px)",
-          backgroundSize: "32px 32px",
-        }}
-      />
-
-      {/* Floating Spatial Minimap / Quick Return Pill when away from Crossroads */}
-      {activeRoute !== "/" && (
-        <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigateTo("/")}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#b45309]/40 bg-[#fdfbf7]/95 px-4 py-2 text-xs font-semibold text-[#3a2014] shadow-md backdrop-blur-md transition-all hover:border-[#b45309] hover:bg-[#f7f0e2] active:scale-95"
-          >
-            <Compass className="h-4 w-4 text-[#d97706]" aria-hidden="true" />
-            <span>Crossroads (Esc)</span>
-          </button>
-        </div>
-      )}
-
-      {/* Continuous 2D Presentation Canvas World */}
+    <main className="relative h-dvh w-screen overflow-hidden bg-[var(--bg-void)] text-[var(--ink-primary)]">
       <motion.div
         animate={{
           x: cameraTarget.x,
@@ -152,7 +313,7 @@ export default function SpatialCanvas({
           prefersReducedMotion
             ? { duration: 0 }
             : {
-                type: "spring",
+                type: 'spring',
                 stiffness: 150,
                 damping: 24,
                 mass: 0.9,
@@ -160,350 +321,212 @@ export default function SpatialCanvas({
         }
         className="relative h-dvh w-screen will-change-transform"
       >
-        {/* ============================================================
-            NODE (0, 0): HOME WORKSTATION (3D Interactive Laptop)
-           ============================================================ */}
-        <main
-          aria-label="Home Workstation Canvas"
-          className="absolute top-0 left-0 flex h-dvh w-screen flex-col overflow-hidden bg-[#f8fafc] p-4 sm:p-6 md:p-8 lg:p-12"
-        >
-          {/* Framed 3D Laptop Stage with outer homepage margin */}
-          <section
-            aria-label="3D Interactive Laptop Navigation"
-            className="relative min-h-0 w-full flex-1"
-          >
-            <LaptopHero onNavigate={navigateTo} />
-          </section>
-        </main>
-
-        {/* ============================================================
-            NODE (-100vw, -100dvh): ABOUT (/about) — North-West Trail
-           ============================================================ */}
+        {/* NODE (0, 0): HOME WORKSTATION (/) */}
         <section
-          aria-label="About the Journey"
-          className="absolute -top-[100dvh] -left-[100vw] flex h-dvh w-screen flex-col overflow-y-auto bg-[#fdfbf7] px-6 py-12 select-text sm:px-12 md:py-16"
+          inert={activeRoute !== '/'}
+          aria-hidden={activeRoute !== '/'}
+          aria-label="Workstation Home"
+          className="absolute top-0 left-0 flex h-dvh w-screen flex-col overflow-hidden"
         >
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigateTo("/")}
-                className="mb-8 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#dccbb1] bg-[#f7f2e7] px-3.5 py-2 font-mono text-xs font-semibold tracking-wider text-[#5c3d2e] uppercase shadow-xs transition-all hover:border-[#b45309] hover:text-[#3a2014]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Return to Crossroads
-              </button>
-
-              <div className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-[#d97706] uppercase">
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>North-West Trail · Waypoint 0.2 km</span>
-              </div>
-
-              <h1 className="mb-4 font-serif text-3xl font-bold text-[#3a2014] sm:text-5xl">
-                About the Journey
-              </h1>
-
-              <p className="mb-8 text-base leading-relaxed text-[#634b3c] sm:text-lg">
-                Welcome to the trailhead. Here lies the craft, background, and
-                path of building thoughtful digital experiences, tactile UI
-                physics, and grounded full-stack systems.
-              </p>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5">
-                  <h2 className="mb-2 font-serif text-lg font-bold text-[#3a2014]">
-                    Interactive Craft
-                  </h2>
-                  <p className="text-sm leading-relaxed text-[#634b3c]">
-                    Blending Three.js / WebGL spatial environments with
-                    accessible, responsive DOM interfaces that feel physical and
-                    immediate.
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5">
-                  <h2 className="mb-2 font-serif text-lg font-bold text-[#3a2014]">
-                    Systems Architecture
-                  </h2>
-                  <p className="text-sm leading-relaxed text-[#634b3c]">
-                    Engineering resilient TypeScript, Next.js, and cloud-backed
-                    applications with clean modular boundaries.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Spatial Jump Footer */}
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc8] pt-5 text-xs text-[#785a4a]">
-              <span>Canvas Node: (-100vw, -100dvh) · Browser Back reverses camera</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/projects")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  Pan to Projects →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/blog")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  Pan to Blog →
-                </button>
-              </div>
-            </div>
-          </div>
+          <LaptopHero
+            onNavigate={navigateTo}
+            isActive={activeRoute === '/'}
+            theme={activeTheme}
+            onToggleTheme={handleToggleTheme}
+            headingRef={homeHeadingRef}
+          />
         </section>
 
-        {/* ============================================================
-            NODE (+100vw, -100dvh): BLOG (/blog) — North-East Trail
-           ============================================================ */}
-        <section
-          aria-label="Field Notes and Essays"
-          className="absolute -top-[100dvh] left-[100vw] flex h-dvh w-screen flex-col overflow-y-auto bg-[#fdfbf7] px-6 py-12 select-text sm:px-12 md:py-16"
+        {/* NODE (-100vw, -100dvh): ABOUT (/about) */}
+        <SubpageLayout
+          route="/about"
+          isActive={activeRoute === '/about'}
+          positionClass="-top-[100dvh] -left-[100vw]"
+          headingRef={aboutHeadingRef}
+          intro="A personal portfolio built around interactive 3D hardware studies, accessible DOM interfaces, and deliberate software craft."
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          onNavigate={navigateTo}
         >
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigateTo("/")}
-                className="mb-8 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#dccbb1] bg-[#f7f2e7] px-3.5 py-2 font-mono text-xs font-semibold tracking-wider text-[#5c3d2e] uppercase shadow-xs transition-all hover:border-[#b45309] hover:text-[#3a2014]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Return to Crossroads
-              </button>
+          <div className="p-5 sm:p-6">
+            <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+              Interactive 3D &amp; spatial UI
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+              Combining Three.js and React Three Fiber hardware models with
+              keyboard-accessible DOM navigation, real URLs, and reversible
+              browser history.
+            </p>
+          </div>
+          <div className="p-5 sm:p-6">
+            <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+              Full-stack web systems
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+              Building TypeScript and Next.js applications with explicit
+              modular boundaries, semantic styling tokens, and verifiable
+              behavior.
+            </p>
+          </div>
+        </SubpageLayout>
 
-              <div className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-[#d97706] uppercase">
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>North-East Trail · Waypoint 0.6 km</span>
-              </div>
-
-              <h1 className="mb-4 font-serif text-3xl font-bold text-[#3a2014] sm:text-5xl">
-                Field Notes &amp; Essays
-              </h1>
-
-              <p className="mb-8 text-base leading-relaxed text-[#634b3c] sm:text-lg">
-                Writings on web architecture, interactive 3D rendering, creative
-                engineering, and thoughts gathered along the autumn path.
-              </p>
-
-              <div className="space-y-4">
-                <article className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5 transition-colors hover:border-[#b45309]/50">
-                  <div className="mb-1 font-mono text-xs text-[#b45309]">
-                    ESSAY · INTERACTIVE GRAPHICS
-                  </div>
-                  <h2 className="mb-1 font-serif text-xl font-bold text-[#3a2014]">
-                    Designing Post-Mounted Spring Physics in React Three Fiber
-                  </h2>
-                  <p className="text-sm text-[#634b3c]">
-                    How shifting pivot origins and solving angular velocity in
-                    useFrame transforms static meshes into tactile wooden
-                    signage.
-                  </p>
-                </article>
-
-                <article className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5 transition-colors hover:border-[#b45309]/50">
-                  <div className="mb-1 font-mono text-xs text-[#b45309]">
-                    ARCHITECTURE · SPATIAL WEB
-                  </div>
-                  <h2 className="mb-1 font-serif text-xl font-bold text-[#3a2014]">
-                    Continuous 2D Presentation Canvases vs. Hard Page Reloads
-                  </h2>
-                  <p className="text-sm text-[#634b3c]">
-                    Synchronizing browser popstate history with spring-driven
-                    camera coordinates for zero-flash navigation.
-                  </p>
-                </article>
-              </div>
+        {/* NODE (+100vw, -100dvh): JOURNAL (/blog) */}
+        <SubpageLayout
+          route="/blog"
+          isActive={activeRoute === '/blog'}
+          positionClass="-top-[100dvh] left-[100vw]"
+          headingRef={blogHeadingRef}
+          intro="Technical field notes and essays on WebGL rendering, spatial navigation, and web architecture."
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          onNavigate={navigateTo}
+        >
+          <div className="p-5 sm:p-6">
+            <p className="font-serif text-base font-semibold text-[var(--ink-primary)]">
+              No published entries yet — placeholder
+            </p>
+            <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+              Articles will appear here once published. Planned topics below are
+              drafts with no full text yet.
+            </p>
+          </div>
+          <article className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+                Spring hinge physics &amp; multi-brand laptop geometry in R3F
+              </h2>
+              <span className="font-serif text-xs italic text-[var(--accent-crimson)]">
+                Draft
+              </span>
             </div>
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
+              Notes on separating instanced keycap geometry from colorway state
+              and honoring reduced-motion preferences in useFrame.
+            </p>
+          </article>
+          <article className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+                Accessible spatial routing with inert sections and real links
+              </h2>
+              <span className="font-serif text-xs italic text-[var(--accent-crimson)]">
+                Draft
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
+              Synchronizing pushState camera panning with inert off-screen
+              isolation, focus restoration, and native browser Back.
+            </p>
+          </article>
+        </SubpageLayout>
 
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc8] pt-5 text-xs text-[#785a4a]">
-              <span>Canvas Node: (+100vw, -100dvh) · Browser Back reverses camera</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/about")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  ← Pan to About
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/contact")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  Pan to Contact →
-                </button>
-              </div>
+        {/* NODE (-100vw, +100dvh): PROJECTS (/projects) */}
+        <SubpageLayout
+          route="/projects"
+          isActive={activeRoute === '/projects'}
+          positionClass="top-[100dvh] -left-[100vw]"
+          headingRef={projectsHeadingRef}
+          intro="Selected interactive builds and engineering studies."
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          onNavigate={navigateTo}
+        >
+          <div className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+                Interactive 3D Laptop Workstation
+              </h2>
+              <span className="font-serif text-xs italic text-[var(--accent-gold)]">
+                Live in this portfolio
+              </span>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+              Four customizable Three.js hardware silhouettes (MacBook Pro,
+              ThinkPad P1, Asus Zephyrus, HP OmniBook) with instanced keycaps,
+              factory finishes, and a spatial camera router.
+            </p>
+            <div className="mt-4">
+              <Link
+                href="/"
+                onClick={(e) => handleInlineLinkClick('/', e)}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[3px] border border-[var(--border-frame)] bg-[var(--bg-window-alt)] px-3.5 py-2 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-gold)]"
+              >
+                <span>Open workstation</span>
+                <span aria-hidden="true" className="text-[var(--accent-gold)]">
+                  ▸
+                </span>
+              </Link>
             </div>
           </div>
-        </section>
 
-        {/* ============================================================
-            NODE (-100vw, +100dvh): PROJECTS (/projects) — South-West Trail
-           ============================================================ */}
-        <section
-          aria-label="Selected Works and Tools"
-          className="absolute top-[100dvh] -left-[100vw] flex h-dvh w-screen flex-col overflow-y-auto bg-[#fdfbf7] px-6 py-12 select-text sm:px-12 md:py-16"
-        >
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigateTo("/")}
-                className="mb-8 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#dccbb1] bg-[#f7f2e7] px-3.5 py-2 font-mono text-xs font-semibold tracking-wider text-[#5c3d2e] uppercase shadow-xs transition-all hover:border-[#b45309] hover:text-[#3a2014]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Return to Crossroads
-              </button>
-
-              <div className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-[#d97706] uppercase">
-                <Layers className="h-3.5 w-3.5" />
-                <span>South-West Trail · Waypoint 1.2 km</span>
-              </div>
-
-              <h1 className="mb-4 font-serif text-3xl font-bold text-[#3a2014] sm:text-5xl">
-                Selected Works &amp; Tools
-              </h1>
-
-              <p className="mb-8 text-base leading-relaxed text-[#634b3c] sm:text-lg">
-                A showcase of interactive web applications, 3D graphics
-                experiments, and open-source creations built along the trail.
-              </p>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5">
-                  <span className="mb-2 inline-block rounded-md bg-[#d97706]/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#b45309]">
-                    3D &amp; SPATIAL UI
-                  </span>
-                  <h2 className="mb-1 font-serif text-xl font-bold text-[#3a2014]">
-                    Autumn Crossroads Signpost
-                  </h2>
-                  <p className="text-sm text-[#634b3c]">
-                    Interactive Three.js directional signpost with post-hinge
-                    spring physics and 2D spatial presentation transitions.
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-5">
-                  <span className="mb-2 inline-block rounded-md bg-[#d97706]/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#b45309]">
-                    CLOUD &amp; MOTION
-                  </span>
-                  <h2 className="mb-1 font-serif text-xl font-bold text-[#3a2014]">
-                    S3 Dispatch Carousel
-                  </h2>
-                  <p className="text-sm text-[#634b3c]">
-                    Decoupled AWS S3 banner feed with velocity-projected
-                    magnetic card snapping and tactile bounce feedback.
-                  </p>
-                </div>
-              </div>
+          <div className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+                Additional projects (placeholder)
+              </h2>
+              <span className="font-serif text-xs italic text-[var(--accent-crimson)]">
+                Placeholder
+              </span>
             </div>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+              No external repositories or case studies are wired yet. Add real
+              project entries with source links and live demos here.
+            </p>
+          </div>
+        </SubpageLayout>
 
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc8] pt-5 text-xs text-[#785a4a]">
-              <span>Canvas Node: (-100vw, +100dvh) · Browser Back reverses camera</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/about")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
+        {/* NODE (+100vw, +100dvh): CONTACT (/contact) */}
+        <SubpageLayout
+          route="/contact"
+          isActive={activeRoute === '/contact'}
+          positionClass="top-[100dvh] left-[100vw]"
+          headingRef={contactHeadingRef}
+          intro="Reach out regarding projects, collaborations, or engineering inquiries."
+          theme={activeTheme}
+          onToggleTheme={handleToggleTheme}
+          onNavigate={navigateTo}
+        >
+          <div className="p-5 sm:p-6">
+            <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+              Direct correspondence
+            </h2>
+            {CONTACT_EMAIL ? (
+              <div className="mt-4 flex flex-wrap gap-3">
+                <a
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-[3px] border border-[var(--accent-crimson)] bg-[var(--accent-crimson-solid)] px-4 py-2 text-sm font-medium text-[#faf3e6] transition-colors hover:bg-[var(--accent-crimson-hover)]"
                 >
-                  ↑ Pan to About
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/contact")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  Pan to Contact →
-                </button>
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                  <span>{CONTACT_EMAIL}</span>
+                </a>
               </div>
+            ) : (
+              <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                Placeholder: set{' '}
+                <code className="rounded-[2px] border border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-1.5 py-0.5 font-mono text-xs text-[var(--ink-primary)]">
+                  CONTACT_EMAIL
+                </code>{' '}
+                in{' '}
+                <code className="rounded-[2px] border border-[var(--border-inner)] bg-[var(--bg-window-alt)] px-1.5 py-0.5 font-mono text-xs text-[var(--ink-primary)]">
+                  src/lib/routes.ts
+                </code>{' '}
+                to enable direct email dispatch.
+              </p>
+            )}
+
+            <div className="mt-5">
+              <Link
+                href="/"
+                onClick={(e) => handleInlineLinkClick('/', e)}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-[3px] border border-[var(--border-frame)] bg-[var(--bg-window-alt)] px-3.5 py-2 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-gold)]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Return to Workstation</span>
+              </Link>
             </div>
           </div>
-        </section>
-
-        {/* ============================================================
-            NODE (+100vw, +100dvh): CONTACT (/contact) — South-East Trail
-           ============================================================ */}
-        <section
-          aria-label="Campfire and Contact"
-          className="absolute top-[100dvh] left-[100vw] flex h-dvh w-screen flex-col overflow-y-auto bg-[#fdfbf7] px-6 py-12 select-text sm:px-12 md:py-16"
-        >
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigateTo("/")}
-                className="mb-8 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#dccbb1] bg-[#f7f2e7] px-3.5 py-2 font-mono text-xs font-semibold tracking-wider text-[#5c3d2e] uppercase shadow-xs transition-all hover:border-[#b45309] hover:text-[#3a2014]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Return to Crossroads
-              </button>
-
-              <div className="mb-3 flex items-center gap-2 font-mono text-xs tracking-widest text-[#d97706] uppercase">
-                <Mail className="h-3.5 w-3.5" />
-                <span>South-East Trail · Waypoint 1.8 km</span>
-              </div>
-
-              <h1 className="mb-4 font-serif text-3xl font-bold text-[#3a2014] sm:text-5xl">
-                Campfire &amp; Contact
-              </h1>
-
-              <p className="mb-8 text-base leading-relaxed text-[#634b3c] sm:text-lg">
-                Pull up a log by the fire. Whether you have a project idea,
-                collaboration inquiry, or just want to say hello, feel free to
-                send a dispatch.
-              </p>
-
-              <div className="rounded-2xl border border-[#e7ddc8] bg-[#f7f2e7] p-6">
-                <h2 className="mb-2 font-serif text-xl font-bold text-[#3a2014]">
-                  Direct Dispatch
-                </h2>
-                <p className="mb-4 text-sm text-[#634b3c]">
-                  Reach out anytime — responses are sent from the autumn
-                  crossroads.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <a
-                    href="mailto:hello@example.com"
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#b45309] px-4 py-2.5 text-xs font-semibold text-[#fdfbf7] shadow-xs transition-colors hover:bg-[#9a3412]"
-                  >
-                    <Mail className="h-4 w-4" />
-                    Send Email Dispatch
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo("/")}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#dccbb1] bg-[#fdfbf7] px-4 py-2.5 text-xs font-semibold text-[#3a2014] transition-colors hover:bg-[#f4ecdc]"
-                  >
-                    Back to Desk Center
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc8] pt-5 text-xs text-[#785a4a]">
-              <span>Canvas Node: (+100vw, +100dvh) · Browser Back reverses camera</span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/projects")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  ← Pan to Projects
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo("/blog")}
-                  className="cursor-pointer rounded-lg border border-[#dccbb1] px-2.5 py-1 font-medium text-[#3a2014] hover:bg-[#f4ecdc]"
-                >
-                  ↑ Pan to Blog
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
+        </SubpageLayout>
       </motion.div>
-    </div>
+    </main>
   );
 }

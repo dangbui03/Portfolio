@@ -1,40 +1,59 @@
-export type PortfolioRoute = '/' | '/about' | '/blog' | '/projects' | '/contact';
+export type PortfolioRoute = '/' | '/about' | '/projects' | '/blog' | '/contact';
 
-export interface MangaNavOption {
-  href: Exclude<PortfolioRoute, '/'>;
-  code: string;
+export interface RouteInfo {
+  href: PortfolioRoute;
+  numeral: string;
   label: string;
+  pageTitle: string;
   subtitle: string;
-  chapter: string;
 }
 
-export const MANGA_NAV_OPTIONS: MangaNavOption[] = [
-  {
+export const ROUTE_META: Record<PortfolioRoute, RouteInfo> = {
+  '/': {
+    href: '/',
+    numeral: '00',
+    label: 'Workstation',
+    pageTitle: 'Workstation | Portfolio',
+    subtitle: '3D hardware studies & web engineering',
+  },
+  '/about': {
     href: '/about',
-    code: '01',
-    label: 'PROFILE',
-    subtitle: 'Story, craft & background',
-    chapter: 'CH.01',
+    numeral: 'I',
+    label: 'About',
+    pageTitle: 'About | Portfolio',
+    subtitle: 'Craft, background & engineering focus',
   },
-  {
+  '/projects': {
     href: '/projects',
-    code: '02',
-    label: 'PROJECTS',
-    subtitle: 'Selected works, 3D & tools',
-    chapter: 'CH.02',
+    numeral: 'II',
+    label: 'Projects',
+    pageTitle: 'Projects | Portfolio',
+    subtitle: 'Interactive 3D works & tools',
   },
-  {
+  '/blog': {
     href: '/blog',
-    code: '03',
-    label: 'BLOG',
-    subtitle: 'Field notes & dev essays',
-    chapter: 'CH.03',
+    numeral: 'III',
+    label: 'Journal',
+    pageTitle: 'Journal | Portfolio',
+    subtitle: 'Field notes & technical essays',
   },
-  {
+  '/contact': {
     href: '/contact',
-    code: '04',
-    label: 'CONTACT',
-    subtitle: 'Say hello & send dispatch',
-    chapter: 'CH.04',
+    numeral: 'IV',
+    label: 'Contact',
+    pageTitle: 'Contact | Portfolio',
+    subtitle: 'Direct correspondence & inquiries',
   },
+};
+
+export const NAV_OPTIONS: RouteInfo[] = [
+  ROUTE_META['/about'],
+  ROUTE_META['/projects'],
+  ROUTE_META['/blog'],
+  ROUTE_META['/contact'],
 ];
+
+/**
+ * Configure a real email address here when ready to enable direct mailto links.
+ */
+export const CONTACT_EMAIL: string | null = null;
